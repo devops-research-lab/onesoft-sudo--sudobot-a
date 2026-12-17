@@ -1,25 +1,21 @@
 name: Build BlazeBuild
-
-on: [push, pull_request]
-
 jobs:
   build:
     runs-on: ubuntu-latest
-
     defaults:
       run:
         working-directory: blazebuild
-
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22.4.0"
-
-      - name: Install Dependencies
-        run: npm install -D
-
-      - name: Build with TypeScript
-        run: npx tsc
+    - uses: actions/checkout@v4
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22.4.0
+    - name: Install Dependencies
+      run: npm install -D
+    - name: Build with TypeScript
+      run: npx tsc
+'on':
+  push: null
+  pull_request: null
+  workflow_dispatch: null

@@ -1,135 +1,142 @@
 name: Releases
-on:
-  push:
-    branches:
-      - main
-
 jobs:
   build:
     if: github.repository_owner == 'onesoft-sudo'
-
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
-
+        os:
+        - ubuntu-latest
+        - macos-latest
     runs-on: ${{ matrix.os }}
-
     steps:
-      - uses: actions/checkout@v3
+    - uses: actions/checkout@v3
+    - name: Use Node.js 21.x
+      uses: actions/setup-node@v3
+      with:
+        node-version: 21.x
+    - name: Install Programs, Libraries and Tools (Linux)
+      run: 'sudo apt update;
 
-      - name: Use Node.js 21.x
-        uses: actions/setup-node@v3
-        with:
-          node-version: 21.x
+        sudo apt install build-essential libcurl4 libcurl4-gnutls-dev -y;
 
-      - name: Install Programs, Libraries and Tools (Linux)
-        run: |
-          sudo apt update;
-          sudo apt install build-essential libcurl4 libcurl4-gnutls-dev -y;
-        if: matrix.os == 'ubuntu-latest'
+        '
+      if: matrix.os == 'ubuntu-latest'
+    - name: Install Programs, Libraries and Tools (macOS)
+      run: brew install curl pkg-config cairo pango libpng jpeg giflib librsvg
+      if: matrix.os == 'macos-latest'
+    - name: Install Native Libraries
+      run: 'git clone https://github.com/Cogmasters/concord;
 
-      - name: Install Programs, Libraries and Tools (macOS)
-        run: brew install curl pkg-config cairo pango libpng jpeg giflib librsvg
-        if: matrix.os == 'macos-latest'
+        cd concord;
 
-      - name: "Install Native Libraries"
-        run: |
-          git clone https://github.com/Cogmasters/concord;
-          cd concord;
-          make;
-          sudo make install;
-          cd ..;
+        make;
 
-      - name: "Build Native Libraries with GNU Make"
-        run: make
+        sudo make install;
 
-      - name: "Build with BlazeBuild"
-        run: ./blazew build
+        cd ..;
 
-      - name: "Package the build output files"
-        run: |
-          OS="${{ matrix.os }}";
-          mkdir -p sudobot-release-${OS}/lib;
-          mv build sudobot;
-          mv src sudobot-release-${OS};
-          mv lib/build sudobot-release-${OS}/lib;
-          tar -cvzf sudobot-release-${OS}-incomplete.tar.gz sudobot-release-${OS};
+        '
+    - name: Build Native Libraries with GNU Make
+      run: make
+    - name: Build with BlazeBuild
+      run: ./blazew build
+    - name: Package the build output files
+      run: 'OS="${{ matrix.os }}";
 
-      - name: Upload Release Artifacts
-        uses: actions/upload-artifact@v3
-        with:
-          name: sudobot-release-${{ matrix.os }}-incomplete
-          path: |
-            ./sudobot-release-${{ matrix.os }}-incomplete.tar.gz
+        mkdir -p sudobot-release-${OS}/lib;
 
+        mv build sudobot;
+
+        mv src sudobot-release-${OS};
+
+        mv lib/build sudobot-release-${OS}/lib;
+
+        tar -cvzf sudobot-release-${OS}-incomplete.tar.gz sudobot-release-${OS};
+
+        '
+    - name: Upload Release Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: sudobot-release-${{ matrix.os }}-incomplete
+        path: './sudobot-release-${{ matrix.os }}-incomplete.tar.gz
+
+          '
   release:
-    needs: [build]
+    needs:
+    - build
     if: github.repository_owner == 'onesoft-sudo'
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/checkout@v3
+    - uses: actions/checkout@v3
+    - name: Prepare Git
+      run: 'echo "${{ secrets.COMMIT_GPG_KEY }}" > private.key
 
-      - name: Prepare Git
-        run: |
-          echo "${{ secrets.COMMIT_GPG_KEY }}" > private.key
-          gpg --import private.key
-          rm -f private.key
-          git config --global user.signingkey "6AE7B08C68169452"
-          git config --global commit.gpgsign true
+        gpg --import private.key
 
-      - name: Conventional Changelog Action
-        id: changelog
-        uses: TriPSs/conventional-changelog-action@v5
-        with:
-          github-token: ${{ secrets.__TOKEN }}
-          version-file: "./package.json"
-          git-user-name: "Conventional Changelog Action"
-          git-user-email: rakinar2@onesoftnet.eu.org
-          git-message: |
-            release: {version} [skip ci]
+        rm -f private.key
 
-            Signed-off-by: Ar Rakin <rakinar2@onesoftnet.eu.org>
+        git config --global user.signingkey "6AE7B08C68169452"
 
-      - name: Download Linux Release Artifact
-        uses: actions/download-artifact@v2
-        with:
-          name: sudobot-release-ubuntu-latest-incomplete
+        git config --global commit.gpgsign true
 
-      - name: Download macOS Release Artifact
-        uses: actions/download-artifact@v2
-        with:
-          name: sudobot-release-macos-latest-incomplete
+        '
+    - name: Conventional Changelog Action
+      id: changelog
+      uses: TriPSs/conventional-changelog-action@v5
+      with:
+        github-token: ${{ secrets.__TOKEN }}
+        version-file: ./package.json
+        git-user-name: Conventional Changelog Action
+        git-user-email: rakinar2@onesoftnet.eu.org
+        git-message: 'release: {version} [skip ci]
 
-      - name: Extract Artifacts
-        run: |
-          tar -xvzf sudobot-release-ubuntu-latest-incomplete.tar.gz;
-          tar -xvzf sudobot-release-macos-latest-incomplete.tar.gz;
 
-      - name: Rename Artifacts
-        run: |
-          mv sudobot-release-ubuntu-latest sudobot-release-linux;
-          mv sudobot-release-macos-latest sudobot-release-darwin;
+          Signed-off-by: Ar Rakin <rakinar2@onesoftnet.eu.org>
 
-      - name: Add package.json to Incomplete Artifacts
-        run: |
-          cp package.json sudobot-release-linux/package.json;
-          cp package.json sudobot-release-darwin/package.json;
+          '
+    - name: Download Linux Release Artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: sudobot-release-ubuntu-latest-incomplete
+    - name: Download macOS Release Artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: sudobot-release-macos-latest-incomplete
+    - name: Extract Artifacts
+      run: 'tar -xvzf sudobot-release-ubuntu-latest-incomplete.tar.gz;
 
-      - name: Re-package Artifacts
-        run: |
-          tar -cvzf sudobot-release-linux.tar.gz sudobot-release-linux;
-          tar -cvzf sudobot-release-darwin.tar.gz sudobot-release-darwin;
+        tar -xvzf sudobot-release-macos-latest-incomplete.tar.gz;
 
-      - name: Create Release
-        id: create_release
-        uses: ncipollo/release-action@v1
-        if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.__TOKEN }}
-        with:
-          tag: ${{ steps.changelog.outputs.tag }}
-          name: ${{ steps.changelog.outputs.tag }}
-          body: ${{ steps.changelog.outputs.clean_changelog }}
-          artifactContentType: application/x-gzip
-          artifacts: ./sudobot-release-linux.tar.gz,./sudobot-release-darwin.tar.gz
+        '
+    - name: Rename Artifacts
+      run: 'mv sudobot-release-ubuntu-latest sudobot-release-linux;
+
+        mv sudobot-release-macos-latest sudobot-release-darwin;
+
+        '
+    - name: Add package.json to Incomplete Artifacts
+      run: 'cp package.json sudobot-release-linux/package.json;
+
+        cp package.json sudobot-release-darwin/package.json;
+
+        '
+    - name: Re-package Artifacts
+      run: 'tar -cvzf sudobot-release-linux.tar.gz sudobot-release-linux;
+
+        tar -cvzf sudobot-release-darwin.tar.gz sudobot-release-darwin;
+
+        '
+    - name: Create Release
+      id: create_release
+      uses: ncipollo/release-action@v1
+      if: ${{ steps.changelog.outputs.skipped == 'false' }}
+      env:
+        GITHUB_TOKEN: ${{ secrets.__TOKEN }}
+      with:
+        tag: ${{ steps.changelog.outputs.tag }}
+        name: ${{ steps.changelog.outputs.tag }}
+        body: ${{ steps.changelog.outputs.clean_changelog }}
+        artifactContentType: application/x-gzip
+        artifacts: ./sudobot-release-linux.tar.gz,./sudobot-release-darwin.tar.gz
+'on':
+  workflow_dispatch: null
